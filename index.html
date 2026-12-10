@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ridge &amp; River: Territory Flip</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-ivory: #f6f3ec;
+      --surface-warm: #fbf9f4;
+      --surface-sand: #ebe4d6;
+      --ink-main: #2d3538;
+      --ink-muted: #5f6c72;
+      --sage: #97a99f;
+      --sage-deep: #5a7367;
+      --rose: #c79b9a;
+      --rose-deep: #8d5b5a;
+      --slate: #889fae;
+      --slate-deep: #4c6578;
+      --sand-border: #d4c4ae;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-ivory);
+      color: var(--ink-main);
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Subtle tactile paper grain overlay */
+    .grain-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      opacity: 0.045;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)'/%3E%3C/svg%3E");
+    }
+
+    .morandi-panel {
+      background-color: var(--surface-warm);
+      border: 1.5px solid var(--sand-border);
+      border-radius: 18px;
+      box-shadow: 0 8px 22px rgba(45, 53, 56, 0.06);
+    }
+
+    .valley-surface {
+      background:
+        radial-gradient(circle at 15% 20%, rgba(151, 169, 159, 0.22), transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(136, 159, 174, 0.22), transparent 45%),
+        linear-gradient(155deg, #e7ede5 0%, #efe9dc 52%, #e3eceb 100%);
+      border: 1.5px solid var(--sand-border);
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .tile-card {
+      position: relative;
+      border-radius: 14px;
+      padding: 8px;
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      cursor: pointer;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 10px rgba(45, 53, 56, 0.08);
+      transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+
+    .tile-card:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 7px 14px rgba(45, 53, 56, 0.13);
+    }
+
+    .tile-card.is-selected {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 0 0 3px #2d3538, 0 8px 16px rgba(45, 53, 56, 0.2);
+    }
+
+    .tile-card.owner-neutral {
+      background: linear-gradient(145deg, #f5f0e6 0%, #e4dac8 100%);
+    }
+
+    .tile-card.owner-red {
+      background: linear-gradient(145deg, #e5b8b6 0%, #c79b9a 100%);
+      border-color: #f9e6e5;
+    }
+
+    .tile-card.owner-blue {
+      background: linear-gradient(145deg, #b3c5d3 0%, #889fae 100%);
+      border-color: #e8f1f6;
+    }
+
+    .option-btn {
+      background-color: var(--surface-warm);
+      border: 1.5px solid var(--sand-border);
+      border-radius: 12px;
+      padding: 9px 11px;
+      text-align: left;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--ink-main);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .option-btn:hover:not(:disabled) {
+      background-color: #f1ebe0;
+      border-color: var(--sage-deep);
+      transform: translateY(-1px);
+    }
+
+    .option-btn:disabled {
+      cursor: default;
+      opacity: 0.85;
+    }
+
+    .option-btn.opt-correct {
+      background-color: #d7e8de !important;
+      border-color: var(--sage-deep) !important;
+      color: #1c3529 !important;
+    }
+
+    .option-btn.opt-wrong {
+      background-color: #eed6d4 !important;
+      border-color: var(--rose-deep) !important;
+      color: #5a2725 !important;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-5">
+  <div class="grain-layer" aria-hidden="true"></div>
+
+  <div class="max-w-6xl mx-auto space-y-3 relative z-10">
+    <!-- Top Header & Match Controls -->
+    <header class="morandi-panel px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl" style="background:#e4ece7;border:1px solid var(--sand-border);" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M2 18L9 7L14.5 16L18 11L22 18H2Z" fill="#7c8f85" stroke="#45574d" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M3 21C7 19.5 17 19.5 21 21" stroke="#4c6578" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+        <div id="turnCounterDisplay"
+             class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border"
+             style="background-color: var(--bg-ivory); border-color: var(--sand-border); color: var(--sage-deep);">
+          🔁 Turn 1
+        </div>
+
+        <div id="matchTimerDisplay"
+             class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold border"
+             style="background-color: var(--bg-ivory); border-color: var(--sand-border); color: var(--slate-deep);">
+          ⏱️ 02:00
+        </div>
+
+        <select id="durationSelect"
+                aria-label="Match Timer"
+                class="px-2.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
+                style="background-color: var(--bg-ivory); border-color: var(--sand-border); color: var(--ink-main);">
+          <option value="90">90s</option>
+          <option value="120" selected>120s</option>
+          <option value="180">180s</option>
+        </select>
+
+        <button id="audioToggleBtn"
+                type="button"
+                class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition hover:opacity-90"
+                style="background-color: var(--bg-ivory); border-color: var(--sand-border); color: var(--ink-main);">
+          🔊 Audio: On
+        </button>
+
+        <button id="resetGameBtn"
+                type="button"
+                class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white cursor-pointer transition hover:opacity-95"
+                style="background-color: var(--sage-deep);">
+          🔄 Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Compact Visual Rules Strip -->
+    <section aria-label="Visual Rules" class="morandi-panel px-3.5 py-2.5 grid grid-cols-2 md:grid-cols-4 gap-2 text-xs font-bold">
+      <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl" style="background-color: var(--bg-ivory); border: 1px solid var(--sand-border);">
+        <span>✅</span>
+        <span>Right Answer → Flip Tile</span>
+      </div>
+      <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl" style="background-color: var(--bg-ivory); border: 1px solid var(--sand-border);">
+        <span>🔗</span>
+        <span>Linked Tiles → +8 Link Pts</span>
+      </div>
+      <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl" style="background-color: var(--bg-ivory); border: 1px solid var(--sand-border);">
+        <span>⛰️🌉</span>
+        <span>Pass &amp; Bridge → +15 Pts</span>
+      </div>
+      <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl" style="background-color: var(--bg-ivory); border: 1px solid var(--sand-border);">
+        <span>🏆</span>
+        <span>Highest Score Wins</span>
+      </div>
+    </section>
+
+    <!-- Team Score Summary Bar -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div class="morandi-panel px-4 py-2.5 flex items-center justify-between" style="border-left: 5px solid var(--rose);">
+        <div class="flex items-center gap-2 font-extrabold text-sm">
+          <span class="w-3 h-3 rounded-full inline-block" style="background-color: var(--rose-deep);"></span>
+          <span>Red Ridge</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="px-2 py-0.5 rounded-lg" style="background:var(--bg-ivory);border:1px solid var(--sand-border);">🗺️ <b id="redTilesCount">0</b></span>
+          <span class="px-2 py-0.5 rounded-lg" style="background:var(--bg-ivory);border:1px solid var(--sand-border);">🔗 <b id="redLinksCount">0</b></span>
+          <span class="px-2.5 py-0.5 rounded-lg text-white" style="background:var(--rose-deep);"><b id="redScoreVal">0</b> pts</span>
+        </div>
+      </div>
+
+      <div class="morandi-panel px-4 py-2.5 flex items-center justify-between" style="border-left: 5px solid var(--slate);">
+        <div class="flex items-center gap-2 font-extrabold text-sm">
+          <span class="w-3 h-3 rounded-full inline-block" style="background-color: var(--slate-deep);"></span>
+          <span>Blue River</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-bold">
+          <span class="px-2 py-0.5 rounded-lg" style="background:var(--bg-ivory);border:1px solid var(--sand-border);">🗺️ <b id="blueTilesCount">0</b></span>
+          <span class="px-2 py-0.5 rounded-lg" style="background:var(--bg-ivory);border:1px solid var(--sand-border);">🔗 <b id="blueLinksCount">0</b></span>
+          <span class="px-2.5 py-0.5 rounded-lg text-white" style="background:var(--slate-deep);"><b id="blueScoreVal">0</b> pts</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5x4 Terrain Grid Map -->
+    <section class="morandi-panel p-3.5 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-sm font-extrabold">
+          <span>🏔️ Valley &amp; River Grid</span>
+          <span id="statusPill" class="text-xs font-bold px-2.5 py-0.5 rounded-full" style="background:var(--bg-ivory);border:1px solid var(--sand-border);color:var(--ink-muted);">Click a tile or answer below</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap text-[11px] font-bold">
+          <span id="legendRange" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border" style="background:var(--bg-ivory);border-color:var(--sand-border);"></span>
+          <span id="legendPass" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border" style="background:var(--bg-ivory);border-color:var(--sand-border);"></span>
+          <span id="legendBridge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border" style="background:var(--bg-ivory);border-color:var(--sand-border);"></span>
+          <span id="legendRiver" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border" style="background:var(--bg-ivory);border-color:var(--sand-border);"></span>
+        </div>
+      </div>
+
+      <div class="valley-surface p-2.5 sm:p-3">
+        <div id="terrainGrid" class="grid grid-cols-5 gap-2"></div>
+      </div>
+    </section>
+
+    <!-- Two Teams' Exercise Cards Side-by-Side Below the Map -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <!-- Red Ridge Exercise Card -->
+      <article class="morandi-panel p-4 flex flex-col justify-between gap-3" style="border-top: 4px solid var(--rose);">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-extrabold flex items-center gap-1.5" style="color: var(--rose-deep);">
+              <span>🔴 Red Ridge</span>
+            </span>
+            <span id="redTag" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="background:var(--bg-ivory);border:1px solid var(--sand-border);color:var(--ink-muted);">Grammar</span>
+          </div>
+          <p id="redQuestionText" class="text-sm sm:text-[15px] font-semibold leading-relaxed m-0 min-h-[44px] flex items-center"></p>
+        </div>
+        <div id="redChoices" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+      </article>
+
+      <!-- Blue River Exercise Card -->
+      <article class="morandi-panel p-4 flex flex-col justify-between gap-3" style="border-top: 4px solid var(--slate);">
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-extrabold flex items-center gap-1.5" style="color: var(--slate-deep);">
+              <span>🔵 Blue River</span>
+            </span>
+            <span id="blueTag" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="background:var(--bg-ivory);border:1px solid var(--sand-border);color:var(--ink-muted);">Grammar</span>
+          </div>
+          <p id="blueQuestionText" class="text-sm sm:text-[15px] font-semibold leading-relaxed m-0 min-h-[44px] flex items-center"></p>
+        </div>
+        <div id="blueChoices" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+      </article>
+    </section>
+  </div>
+
+  <!-- End-of-Match Summary Modal -->
+  <div id="endModal"
+       class="fixed inset-0 z-40 hidden items-center justify-center p-4"
+       style="background: rgba(45, 53, 56, 0.45); backdrop-filter: blur(3px);">
+    <div class="morandi-panel max-w-md w-full p-6 text-center space-y-4">
+      <div id="winnerHeading" class="text-2xl font-extrabold">🏆 Match Complete</div>
+      <div id="winnerSummary" class="text-sm font-semibold space-y-1" style="color: var(--ink-muted);"></div>
+      <button id="playAgainBtn"
+              type="button"
+              class="px-5 py-2.5 rounded-xl text-sm font-extrabold text-white cursor-pointer transition hover:opacity-95"
+              style="background-color: var(--sage-deep);">
+        ▶ Play Again
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GENTLE WEB AUDIO SOUND ENGINE
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function ensureContext() {
+        try {
+          if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) ctx = new AudioCtx();
+          }
+          if (ctx && ctx.state === "suspended") {
+            ctx.resume().catch(() => {});
+          }
+          return ctx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function tone(freq, duration, delay = 0, type = "sine", peak = 0.065) {
+        if (muted) return;
+        const c = ensureContext();
+        if (!c) return;
+        try {
+          const now = c.currentTime + delay;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(peak, now + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      return {
+        isMuted: () => muted,
+        setMuted: (val) => {
+          muted = Boolean(val);
+          if (!muted) ensureContext();
+        },
+        click: () => tone(520, 0.08, 0, "sine", 0.045),
+        flip: () => {
+          tone(523.25, 0.14, 0, "triangle", 0.06);
+          tone(659.25, 0.18, 0.08, "triangle", 0.06);
+        },
+        link: () => {
+          tone(587.33, 0.14, 0, "sine", 0.06);
+          tone(783.99, 0.16, 0.07, "sine", 0.06);
+          tone(987.77, 0.22, 0.14, "sine", 0.055);
+        },
+        wrong: () => {
+          tone(277.18, 0.16, 0, "sine", 0.055);
+          tone(220.0, 0.22, 0.1, "sine", 0.055);
+        },
+        victory: () => {
+          [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => tone(n, 0.24, i * 0.11, "triangle", 0.065));
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 2. INLINE SVG LANDSCAPE ARTWORK (RANGE, PASS, BRIDGE, RIVER)
+    // =========================================================================
+    const LANDSCAPE_SVG = {
+      range: `<svg width="26" height="24" viewBox="0 0 26 24" fill="none" aria-hidden="true">
+        <path d="M2 20L10 6L16 16.5L19.5 11L24 20H2Z" fill="#7c8f85" stroke="#44564d" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M8 9.8L10 6L12 9.8L10.7 10.7L10 9.4L9.3 10.7L8 9.8Z" fill="#fbf9f4"/>
+      </svg>`,
+      pass: `<svg width="26" height="24" viewBox="0 0 26 24" fill="none" aria-hidden="true">
+        <path d="M2 20L8.5 5.5L13 13.5L17.5 5.5L24 20H2Z" fill="#94836d" stroke="#594c3d" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M11 20C11 17 15 17 15 20" stroke="#fbf9f4" stroke-width="2" stroke-linecap="round"/>
+      </svg>`,
+      bridge: `<svg width="26" height="24" viewBox="0 0 26 24" fill="none" aria-hidden="true">
+        <path d="M2 19C7 17.5 19 17.5 24 19" stroke="#688da3" stroke-width="2" stroke-linecap="round"/>
+        <path d="M3 14.5C9 9.5 17 9.5 23 14.5" stroke="#8d5e3b" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M7 12.5V17.5M13 10.8V17.5M19 12.5V17.5" stroke="#8d5e3b" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>`,
+      river: `<svg width="26" height="24" viewBox="0 0 26 24" fill="none" aria-hidden="true">
+        <rect x="2" y="4.5" width="22" height="15" rx="4" fill="#d9e8ed"/>
+        <path d="M4.5 10C7.5 7.2 10.5 12.8 13.5 10C16.5 7.2 19.5 12.2 21.5 10" stroke="#4c6578" stroke-width="2" stroke-linecap="round"/>
+        <path d="M4.5 15.5C7.5 12.7 10.5 18.3 13.5 15.5C16.5 12.7 19.5 17.7 21.5 15.5" stroke="#7d96a8" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>`
+    };
+
+    // =========================================================================
+    // 3. CEFR A2-B1 GRAMMAR BANK (ZHONGKAO & THINK 1-2 VOCABULARY)
+    // =========================================================================
+    const QUESTION_POOL = [
+      { id: 1, tag: "Present Perfect", q: "We ___ in this mountain town since 2018.", opts: ["have lived", "lived", "are living", "live"], ans: "have lived" },
+      { id: 2, tag: "Past Continuous", q: "While I ___ along the river path, it started to rain.", opts: ["was walking", "walked", "am walking", "have walked"], ans: "was walking" },
+      { id: 3, tag: "First Conditional", q: "If we cross the old stone bridge early, we ___ the bus.", opts: ["will catch", "caught", "have caught", "catching"], ans: "will catch" },
+      { id: 4, tag: "Passive Voice", q: "This wooden bridge ___ by local workers last autumn.", opts: ["was built", "built", "is building", "has built"], ans: "was built" },
+      { id: 5, tag: "Modal Deduction", q: "That path is very steep; it ___ be easy in winter.", opts: ["can't", "must", "need", "should to"], ans: "can't" },
+      { id: 6, tag: "Relative Clause", q: "The guide ___ showed us the mountain pass speaks English.", opts: ["who", "which", "where", "whose"], ans: "who" },
+      { id: 7, tag: "Present Perfect", q: "Has Tom ___ his camping bag for the weekend trip yet?", opts: ["packed", "pack", "packing", "packs"], ans: "packed" },
+      { id: 8, tag: "Past Simple vs Perf.", q: "By the time we reached the top, the sun ___ down.", opts: ["had gone", "goes", "is going", "has go"], ans: "had gone" },
+      { id: 9, tag: "Comparison", q: "The river in spring is ___ than it is in late summer.", opts: ["wider", "wide", "widest", "more wide"], ans: "wider" },
+      { id: 10, tag: "Passive Voice", q: "Fresh vegetables ___ at the valley market every morning.", opts: ["are sold", "sell", "were selling", "have sell"], ans: "are sold" },
+      { id: 11, tag: "Reported Speech", q: "Mia said she ___ tired after hiking up the ridge.", opts: ["was", "is", "will be", "has been"], ans: "was" },
+      { id: 12, tag: "Gerund / Infinitive", q: "Remember ___ your water bottle before leaving camp.", opts: ["to take", "taking", "take", "took"], ans: "to take" },
+      { id: 13, tag: "Present Continuous", q: "Look! Some climbers ___ near the north peak right now.", opts: ["are resting", "rest", "rested", "have rested"], ans: "are resting" },
+      { id: 14, tag: "Second Conditional", q: "If I ___ a map, I wouldn't get lost in the hills.", opts: ["had", "have", "will have", "am having"], ans: "had" },
+      { id: 15, tag: "Used To", q: "My grandfather ___ cross the river by small boat years ago.", opts: ["used to", "use to", "is used", "using to"], ans: "used to" },
+      { id: 16, tag: "Preposition + Time", q: "The train leaves the valley station ___ 8:15 a.m.", opts: ["at", "in", "on", "to"], ans: "at" },
+      { id: 17, tag: "Quantifiers", q: "There isn't ___ clean water left in the small bottle.", opts: ["much", "many", "few", "a few"], ans: "much" },
+      { id: 18, tag: "So / Such", q: "It was ___ a cold morning that frost covered the grass.", opts: ["such", "so", "very", "too"], ans: "such" },
+      { id: 19, tag: "Tag Question", q: "You saw the bridge on your way here, ___?", opts: ["didn't you", "did you", "don't you", "weren't you"], ans: "didn't you" },
+      { id: 20, tag: "Present Perfect", q: "I have never ___ such a clear mountain stream before.", opts: ["seen", "saw", "see", "seeing"], ans: "seen" },
+      { id: 21, tag: "Passive Voice", q: "The mountain road ___ because of heavy snow yesterday.", opts: ["was closed", "closed", "closes", "is closing"], ans: "was closed" },
+      { id: 22, tag: "Conjunctions", q: "We stayed inside ___ the wind was blowing hard.", opts: ["because", "so", "although", "unless"], ans: "because" },
+      { id: 23, tag: "Future Plans", q: "We ___ a picnic beside the river this Sunday afternoon.", opts: ["are going to have", "had", "have had", "having"], ans: "are going to have" },
+      { id: 24, tag: "Adverbs", q: "Please speak ___ so everyone in the hall can hear you.", opts: ["clearly", "clear", "clearer", "clearest"], ans: "clearly" }
+    ];
+
+    // =========================================================================
+    // 4. 5x4 MAP DATA & GAME STATE
+    // =========================================================================
+    const ROWS = 4;
+    const COLS = 5;
+
+    const SPECIAL_CELLS = {
+      "0,2": { kind: "pass",   name: "North Pass",   pts: 15 },
+      "1,1": { kind: "bridge", name: "West Bridge",  pts: 15 },
+      "1,3": { kind: "pass",   name: "East Pass",    pts: 15 },
+      "2,1": { kind: "pass",   name: "South Pass",   pts: 15 },
+      "2,3": { kind: "bridge", name: "River Bridge", pts: 15 },
+      "3,2": { kind: "bridge", name: "Valley Span",  pts: 15 }
+    };
+
+    const BASE_CELLS = [
+      { kind: "range", name: "Pine Ridge",   pts: 10 },
+      { kind: "river", name: "Clear Bend",   pts: 10 },
+      { kind: "range", name: "Stone Peak",   pts: 10 },
+      { kind: "river", name: "Brook Valley", pts: 10 },
+      { kind: "range", name: "High Bluff",   pts: 10 },
+      { kind: "river", name: "Deep Ford",    pts: 10 },
+      { kind: "range", name: "West Slope",   pts: 10 },
+      { kind: "river", name: "Reed Bank",    pts: 10 },
+      { kind: "range", name: "East Crest",   pts: 10 },
+      { kind: "river", name: "Mill Stream",  pts: 10 },
+      { kind: "range", name: "Cliff Edge",   pts: 10 },
+      { kind: "river", name: "Calm Pool",    pts: 10 },
+      { kind: "range", name: "Summit Trail", pts: 10 },
+      { kind: "river", name: "River Bend",   pts: 10 }
+    ];
+
+    const game = {
+      tiles: [],
+      selectedKey: null,
+      secondsLeft: 120,
+      turnCount: 1,
+      timerId: null,
+      ended: false,
+      teams: {
+        red:  { score: 0, queue: [], currentQ: null, locked: false },
+        blue: { score: 0, queue: [], currentQ: null, locked: false }
+      }
+    };
+
+    function shuffleList(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function createInitialTiles() {
+      const list = [];
+      let baseIdx = 0;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const key = `${r},${c}`;
+          let owner = "neutral";
+          if (r === 0 && c === 0) owner = "red";
+          if (r === ROWS - 1 && c === COLS - 1) owner = "blue";
+
+          const special = SPECIAL_CELLS[key];
+          const base = BASE_CELLS[baseIdx % BASE_CELLS.length];
+          if (!special) baseIdx += 1;
+
+          const item = special || base;
+          list.push({
+            key,
+            r,
+            c,
+            owner,
+            kind: item.kind,
+            name: item.name,
+            pts: item.pts
+          });
+        }
+      }
+      return list;
+    }
+
+    function getTileByKey(key) {
+      return game.tiles.find(t => t.key === key) || null;
+    }
+
+    function countAdjacentLinks(team) {
+      let links = 0;
+      game.tiles.forEach(t => {
+        if (t.owner !== team) return;
+        const right = getTileByKey(`${t.r},${t.c + 1}`);
+        const down = getTileByKey(`${t.r + 1},${t.c}`);
+        if (right && right.owner === team) links += 1;
+        if (down && down.owner === team) links += 1;
+      });
+      return links;
+    }
+
+    function countChokepoints(team) {
+      return game.tiles.filter(
+        t => t.owner === team && (t.kind === "pass" || t.kind === "bridge")
+      ).length;
+    }
+
+    function isTileLockedByChokepoint(tile, attackingTeam) {
+      if (!tile || tile.owner === "neutral" || tile.owner === attackingTeam) return false;
+      return countChokepoints(tile.owner) >= 3 && (tile.kind === "pass" || tile.kind === "bridge");
+    }
+
+    function recomputeScores() {
+      ["red", "blue"].forEach(team => {
+        const base = game.tiles
+          .filter(t => t.owner === team)
+          .reduce((acc, tile) => acc + tile.pts, 0);
+        const linkBonus = countAdjacentLinks(team) * 8;
+        game.teams[team].score = base + linkBonus;
+      });
+    }
+
+    function chooseTargetTile(team) {
+      const selected = game.selectedKey ? getTileByKey(game.selectedKey) : null;
+      if (selected && selected.owner !== team && !isTileLockedByChokepoint(selected, team)) {
+        return selected;
+      }
+
+      const ownedKeys = new Set(game.tiles.filter(t => t.owner === team).map(t => t.key));
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const frontier = [];
+
+      game.tiles.forEach(t => {
+        if (t.owner === team || isTileLockedByChokepoint(t, team)) return;
+        const touchesOwn = dirs.some(([dr, dc]) => ownedKeys.has(`${t.r + dr},${t.c + dc}`));
+        if (touchesOwn) frontier.push(t);
+      });
+
+      if (frontier.length > 0) {
+        frontier.sort((a, b) => b.pts - a.pts);
+        return frontier[0];
+      }
+
+      const unowned = game.tiles.filter(t => t.owner !== team && !isTileLockedByChokepoint(t, team));
+      return unowned[0] || game.tiles[0];
+    }
+
+    // =========================================================================
+    // 5. NON-OVERLAPPING QUESTION DRAW & RENDERING
+    // =========================================================================
+    function drawNonOverlappingQuestion(team) {
+      const opponent = team === "red" ? "blue" : "red";
+      const oppId = game.teams[opponent].currentQ ? game.teams[opponent].currentQ.id : -1;
+
+      if (!Array.isArray(game.teams[team].queue) || game.teams[team].queue.length === 0) {
+        const filtered = QUESTION_POOL.filter(q => q.id !== oppId);
+        game.teams[team].queue = shuffleList(filtered.length > 0 ? filtered : QUESTION_POOL);
+      }
+
+      if (game.teams[team].queue.length > 1 && game.teams[team].queue[0].id === oppId) {
+        const same = game.teams[team].queue.shift();
+        game.teams[team].queue.push(same);
+      }
+
+      const chosen = game.teams[team].queue.shift() || QUESTION_POOL[0];
+      game.teams[team].currentQ = {
+        ...chosen,
+        shuffledOpts: shuffleList(chosen.opts)
+      };
+      game.teams[team].locked = false;
+    }
+
+    function renderTeamCard(team) {
+      const tState = game.teams[team];
+      const qObj = tState.currentQ;
+      if (!qObj) return;
+
+      document.getElementById(`${team}Tag`).textContent = qObj.tag;
+      const formattedQ = qObj.q.replace(
+        "___",
+        `<span class="inline-block min-w-[70px] text-center border-b-2 px-1 font-extrabold" style="border-color: var(--sage-deep); color: var(--sage-deep);">____</span>`
+      );
+      document.getElementById(`${team}QuestionText`).innerHTML = formattedQ;
+
+      const letters = ["A", "B", "C", "D"];
+      const box = document.getElementById(`${team}Choices`);
+      box.innerHTML = "";
+
+      qObj.shuffledOpts.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "option-btn";
+        btn.disabled = game.ended || tState.locked;
+        btn.innerHTML = `<span class="px-1.5 py-0.5 rounded text-xs font-extrabold" style="background:var(--bg-ivory);border:1px solid var(--sand-border);">${letters[idx]}</span><span>${optText}</span>`;
+        btn.addEventListener("click", () => handleTeamAnswer(team, optText, btn));
+        box.appendChild(btn);
+      });
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById("terrainGrid");
+      grid.innerHTML = "";
+
+      game.tiles.forEach(tile => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const isSel = game.selectedKey === tile.key;
+        const isChoke = tile.kind === "pass" || tile.kind === "bridge";
+        const chokeLocked = isChoke && tile.owner !== "neutral" && countChokepoints(tile.owner) >= 3;
+        btn.className = `tile-card owner-${tile.owner} ${isSel ? "is-selected" : ""}`;
+
+        const flag = tile.owner === "red" ? "🔴" : tile.owner === "blue" ? "🔵" : "·";
+        const lockIcon = chokeLocked ? `<span class="text-[10px] font-extrabold">🔒</span>` : "";
+        btn.innerHTML = `
+          <div class="flex items-center justify-between w-full">
+            <span class="inline-flex items-center justify-center">${LANDSCAPE_SVG[tile.kind]}</span>
+            <span class="inline-flex items-center gap-0.5 text-xs font-extrabold">${lockIcon}<span>${flag}</span></span>
+          </div>
+          <div class="w-full mt-1">
+            <div class="text-[11px] sm:text-xs font-extrabold truncate">${tile.name}</div>
+            <div class="text-[10px] font-bold opacity-80">+${tile.pts} pts</div>
+          </div>
+        `;
+
+        btn.addEventListener("click", () => {
+          if (game.ended) return;
+          SoundFX.click();
+          game.selectedKey = tile.key;
+          renderGrid();
+          document.getElementById("statusPill").textContent = `Target: ${tile.name} (+${tile.pts})`;
+        });
+
+        grid.appendChild(btn);
+      });
+
+      recomputeScores();
+      document.getElementById("redTilesCount").textContent = game.tiles.filter(t => t.owner === "red").length;
+      document.getElementById("blueTilesCount").textContent = game.tiles.filter(t => t.owner === "blue").length;
+      document.getElementById("redLinksCount").textContent = countAdjacentLinks("red");
+      document.getElementById("blueLinksCount").textContent = countAdjacentLinks("blue");
+      document.getElementById("redScoreVal").textContent = game.teams.red.score;
+      document.getElementById("blueScoreVal").textContent = game.teams.blue.score;
+    }
+
+    // =========================================================================
+    // 6. ANSWER HANDLING & TIMER
+    // =========================================================================
+    function handleTeamAnswer(team, chosenOpt, btnEl) {
+      if (game.ended || game.teams[team].locked) return;
+      const tState = game.teams[team];
+      const qObj = tState.currentQ;
+      tState.locked = true;
+
+      document.querySelectorAll(`#${team}Choices .option-btn`).forEach(b => (b.disabled = true));
+
+      const isRight = chosenOpt === qObj.ans;
+      if (isRight) {
+        btnEl.classList.add("opt-correct");
+        const beforeLinks = countAdjacentLinks(team);
+        const target = chooseTargetTile(team);
+        if (target && !isTileLockedByChokepoint(target, team)) {
+          target.owner = team;
+          if (game.selectedKey === target.key) {
+            game.selectedKey = null;
+          }
+        }
+        game.turnCount += 1;
+        updateTurnDisplay();
+        renderGrid();
+        const afterLinks = countAdjacentLinks(team);
+
+        if (afterLinks > beforeLinks) {
+          SoundFX.link();
+          document.getElementById("statusPill").textContent = `🔗 ${team === "red" ? "Red Ridge" : "Blue River"} +${target.name} & Link!`;
+        } else {
+          SoundFX.flip();
+          document.getElementById("statusPill").textContent = `✅ ${team === "red" ? "Red Ridge" : "Blue River"} flipped ${target.name}`;
+        }
+      } else {
+        btnEl.classList.add("opt-wrong");
+        game.turnCount += 1;
+        updateTurnDisplay();
+        document.querySelectorAll(`#${team}Choices .option-btn`).forEach(b => {
+          if (b.textContent.endsWith(qObj.ans)) {
+            b.classList.add("opt-correct");
+          }
+        });
+        SoundFX.wrong();
+        document.getElementById("statusPill").textContent = `✖ ${team === "red" ? "Red Ridge" : "Blue River"} missed`;
+      }
+    function updateTurnDisplay() {
+      const turnEl = document.getElementById("turnCounterDisplay");
+      if (turnEl) {
+        turnEl.textContent = `🔁 Turn ${game.turnCount}`;
+      }
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(game.secondsLeft / 60);
+      const secs = game.secondsLeft % 60;
+      document.getElementById("matchTimerDisplay").textContent =
+        `⏱️ ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function finishMatch() {
+      if (game.ended) return;
+      game.ended = true;
+      clearInterval(game.timerId);
+      game.timerId = null;
+      recomputeScores();
+      SoundFX.victory();
+
+      const rScore = game.teams.red.score;
+      const bScore = game.teams.blue.score;
+      let heading = "🏆 Tie Match!";
+      if (rScore > bScore) heading = "🏆 Red Ridge Wins!";
+      else if (bScore > rScore) heading = "🏆 Blue River Wins!";
+
+      document.getElementById("winnerHeading").textContent = heading;
+      document.getElementById("winnerSummary").innerHTML = `
+        <div>🔴 Red Ridge: <b>${rScore} pts</b> (${game.tiles.filter(t => t.owner === "red").length} tiles, ${countAdjacentLinks("red")} links)</div>
+        <div>🔵 Blue River: <b>${bScore} pts</b> (${game.tiles.filter(t => t.owner === "blue").length} tiles, ${countAdjacentLinks("blue")} links)</div>
+      `;
+
+      const modal = document.getElementById("endModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function startNewMatch() {
+      clearInterval(game.timerId);
+      game.timerId = null;
+      game.ended = false;
+      game.tiles = createInitialTiles();
+      game.selectedKey = null;
+      game.turnCount = 1;
+      game.secondsLeft = parseInt(document.getElementById("durationSelect").value, 10) || 120;
+
+      game.teams.red.score = 0;
+      game.teams.blue.score = 0;
+      game.teams.red.queue = shuffleList(QUESTION_POOL);
+      game.teams.blue.queue = shuffleList(QUESTION_POOL);
+      game.teams.red.currentQ = null;
+      game.teams.blue.currentQ = null;
+
+      drawNonOverlappingQuestion("red");
+      drawNonOverlappingQuestion("blue");
+
+      const modal = document.getElementById("endModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+
+      document.getElementById("statusPill").textContent = "Click a tile or answer below";
+      updateTurnDisplay();
+      updateTimerDisplay();
+      renderGrid();
+      renderTeamCard("red");
+      renderTeamCard("blue");
+
+      game.timerId = setInterval(() => {
+        if (game.ended) return;
+        game.secondsLeft -= 1;
+        updateTimerDisplay();
+        if (game.secondsLeft <= 0) {
+          game.secondsLeft = 0;
+          updateTimerDisplay();
+          finishMatch();
+        }
+      }, 1000);
+    }
+
+    // =========================================================================
+    // 7. INITIALIZATION
+    // =========================================================================
+    document.getElementById("legendRange").innerHTML = `${LANDSCAPE_SVG.range}<span>Range</span>`;
+    document.getElementById("legendPass").innerHTML = `${LANDSCAPE_SVG.pass}<span>Pass +15</span>`;
+    document.getElementById("legendBridge").innerHTML = `${LANDSCAPE_SVG.bridge}<span>Bridge +15</span>`;
+    document.getElementById("legendRiver").innerHTML = `${LANDSCAPE_SVG.river}<span>River +10</span>`;
+
+    document.getElementById("durationSelect").addEventListener("change", () => {
+      SoundFX.click();
+      startNewMatch();
+    });
+
+    document.getElementById("audioToggleBtn").addEventListener("click", () => {
+      const next = !SoundFX.isMuted();
+      SoundFX.setMuted(next);
+      document.getElementById("audioToggleBtn").textContent = next ? "🔊 Audio: Off" : "🔊 Audio: On";
+    });
+
+    document.getElementById("resetGameBtn").addEventListener("click", () => {
+      SoundFX.click();
+      startNewMatch();
+    });
+
+    document.getElementById("playAgainBtn").addEventListener("click", () => {
+      SoundFX.click();
+      startNewMatch();
+    });
+
+    startNewMatch();
+  </script>
+</body>
+</html>
